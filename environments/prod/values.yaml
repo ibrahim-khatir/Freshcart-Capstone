@@ -1,0 +1,37 @@
+# Production (EKS) overrides. Not used locally: it's here so you can diff it against
+# environments/local/values.yaml and see what really changes between environments.
+global:
+  imageRegistry: 123456789012.dkr.ecr.eu-west-1.amazonaws.com   # your real account/region
+  storageClassName: gp3-encrypted                               # EBS CSI StorageClass
+
+api:
+  config:
+    logLevel: info
+    welcomeMessage: "Welcome to FreshCart!"
+  features:
+    expressDelivery: false
+
+db:
+  storage: 5Gi
+
+jobs:
+  report:
+    schedule: "0 2 * * *"           # nightly
+  backup:
+    schedule: "30 2 * * *"
+
+ingress:
+  className: alb                    # AWS Load Balancer Controller creates one ALB
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/tags: Project=freshcart,Environment=prod
+
+networkPolicy:
+  # With target-type ip, the ALB connects straight to pod IPs from inside the VPC,
+  # so we allow the VPC CIDR instead of an ingress-controller pod.
+  ingressControllerPeers:
+    - ipBlock:
+        cidr: 10.0.0.0/16
+  allowLoadgen: false

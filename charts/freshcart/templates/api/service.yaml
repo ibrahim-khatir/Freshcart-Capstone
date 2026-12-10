@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "freshcart.fullname" . }}-api
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "api") | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "freshcart.fullname" . }}-api
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "api") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "freshcart.selectorLabels" (dict "ctx" $ "component" "api") | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

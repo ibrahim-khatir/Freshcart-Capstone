@@ -1,0 +1,35 @@
+# The contractor from the scenario: can look and debug, cannot read Secrets or change anything.
+# Test with:  kubectl auth can-i get secrets -n freshcart --as contractor
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: freshcart-developer
+  namespace: freshcart
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "configmaps", "events", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: freshcart-developer
+  namespace: freshcart
+subjects:
+  # On EKS this user name comes from an IAM identity via an EKS access entry.
+  - kind: User
+    name: contractor
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: freshcart-developer
+  apiGroup: rbac.authorization.k8s.io

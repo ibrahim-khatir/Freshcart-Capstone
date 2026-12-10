@@ -1,0 +1,107 @@
+# Defaults for the freshcart chart.
+# Rule of thumb: defaults here are safe and production-shaped. Anything that differs
+# per environment is overridden in environments/<env>/values.yaml, not edited here.
+
+global:
+  # Production-style ECR host. Locally the k3d registry mirror redirects it to Floci.
+  imageRegistry: 000000000000.dkr.ecr.us-east-1.amazonaws.com
+  storageClassName: ""          # "" = cluster default StorageClass
+
+# How the chart finds node groups. Must match the labels/taints on your nodes.
+nodePools:
+  general:
+    labelKey: workload
+    labelValue: general
+  batch:
+    labelKey: workload
+    labelValue: batch
+    taintKey: workload
+
+api:
+  image:
+    repository: freshcart/api
+    tag: ""                     # empty = Chart.appVersion
+    pullPolicy: IfNotPresent
+  replicas: 2
+  revisionHistoryLimit: 3
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  config:
+    logLevel: info
+    welcomeMessage: "Welcome to FreshCart!"
+  features:
+    expressDelivery: false
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 60
+    scaleDownStabilizationSeconds: 120
+  pdb:
+    minAvailable: 1
+
+web:
+  image:
+    repository: freshcart/web
+    tag: ""
+    pullPolicy: IfNotPresent
+  replicas: 2
+  revisionHistoryLimit: 3
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 64Mi }
+  pdb:
+    minAvailable: 1
+
+db:
+  image:
+    registry: docker.io/library   # official image; in prod you'd mirror it into ECR
+    repository: postgres
+    tag: "16.6-alpine"
+    pullPolicy: IfNotPresent
+  database: freshcart
+  # Created OUTSIDE Helm/Git by scripts/create-db-secret.sh (keys: username, password).
+  existingSecret: freshcart-db
+  storage: 1Gi
+  # The postgres alpine image runs as UID/GID 70.
+  runAsUser: 70
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 100m, memory: 256Mi }   # requests == limits -> Guaranteed QoS
+
+jobs:
+  # Jobs reuse the postgres image because they only need psql / pg_dump.
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+  migrate:
+    backoffLimit: 4
+    ttlSecondsAfterFinished: 600
+  report:
+    enabled: true
+    schedule: "0 2 * * *"
+  backup:
+    enabled: true
+    schedule: "30 2 * * *"
+    storage: 1Gi
+    keep: 5
+
+ingress:
+  enabled: true
+  className: traefik
+  host: ""                      # "" = match any host
+  annotations: {}
+
+networkPolicy:
+  enabled: true
+  # Who is allowed to send traffic to web/api: the ingress controller (or the ALB).
+  ingressControllerPeers:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: traefik
+  # Allow the platform/loadgen pods to call the api (for autoscaling drills).
+  allowLoadgen: true

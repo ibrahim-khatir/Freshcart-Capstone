@@ -1,0 +1,23 @@
+# Read-only view of nodes, namespaces and pods across the whole cluster.
+# Test with:  kubectl auth can-i list pods -A --as someone --as-group freshcart-auditors
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: freshcart-auditor
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "namespaces", "pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: freshcart-auditor
+subjects:
+  - kind: Group
+    name: freshcart-auditors
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: freshcart-auditor
+  apiGroup: rbac.authorization.k8s.io

@@ -1,0 +1,23 @@
+# Shared by the migrate Job and the report/backup CronJobs.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "freshcart.fullname" . }}-jobs
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "jobs") | nindent 4 }}
+automountServiceAccountToken: false
+---
+# SQL and scripts live in the chart (files/), not in an image: change them without a rebuild.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "freshcart.fullname" . }}-jobs-scripts
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "jobs") | nindent 4 }}
+data:
+  schema.sql: |
+    {{- .Files.Get "files/schema.sql" | nindent 4 }}
+  report.sh: |
+    {{- .Files.Get "files/report.sh" | nindent 4 }}
+  backup.sh: |
+    {{- .Files.Get "files/backup.sh" | nindent 4 }}

@@ -1,0 +1,23 @@
+# Two ConfigMaps on purpose: one is read as env vars, the other is mounted as a file.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "freshcart.fullname" . }}-api-env
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "api") | nindent 4 }}
+data:
+  LOG_LEVEL: {{ .Values.api.config.logLevel | quote }}
+  WELCOME_MESSAGE: {{ .Values.api.config.welcomeMessage | quote }}
+  DB_HOST: {{ include "freshcart.fullname" . }}-db
+  DB_PORT: "5432"
+  DB_NAME: {{ .Values.db.database | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "freshcart.fullname" . }}-api-features
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "api") | nindent 4 }}
+data:
+  features.json: |
+    {{- toPrettyJson .Values.api.features | nindent 4 }}

@@ -1,0 +1,8 @@
+apiVersion: v2
+name: freshcart
+description: FreshCart grocery app - web, api, PostgreSQL and batch jobs
+type: application
+# Chart version: bump when the chart (templates/defaults) changes.
+version: 0.1.0
+# App version: the default image tag. Environments usually override it per release.
+appVersion: "1.0.0"

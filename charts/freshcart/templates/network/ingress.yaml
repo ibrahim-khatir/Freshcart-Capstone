@@ -1,0 +1,36 @@
+{{- if .Values.ingress.enabled }}
+# One entry point, path-based routing:  /api -> api,  everything else -> web.
+# Locally the class is "traefik" (built into k3s); on EKS it's "alb" (AWS Load Balancer Controller).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "freshcart.fullname" . }}
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "ingress") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "freshcart.fullname" . }}-api
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "freshcart.fullname" . }}-web
+                port:
+                  name: http
+      {{- with .Values.ingress.host }}
+      host: {{ . | quote }}
+      {{- end }}
+{{- end }}

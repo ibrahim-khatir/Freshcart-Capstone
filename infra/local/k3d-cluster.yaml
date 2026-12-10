@@ -1,0 +1,49 @@
+# Local stand-in for the EKS cluster.
+#
+#   server-0  control plane, tainted  -> like EKS, where you never run pods on the control plane
+#   agent-0   workload=general        -> "general" node group (app + database)
+#   agent-1   workload=general
+#   agent-2   workload=batch, tainted -> "batch" node group (Jobs / CronJobs only)
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: freshcart
+servers: 1
+agents: 3
+image: rancher/k3s:v1.31.4-k3s1
+network: freshcart-net          # same Docker network as Floci (see docker-compose.yaml)
+
+ports:
+  # http://localhost:8080 -> k3d load balancer -> Traefik ingress controller.
+  # Locally, this plays the role of the AWS Application Load Balancer.
+  - port: 8080:80
+    nodeFilters: [loadbalancer]
+
+registries:
+  # Pods reference images by their *production-style* ECR name:
+  #   000000000000.dkr.ecr.us-east-1.amazonaws.com/freshcart/api:1.0.0
+  # containerd on every node redirects that host to Floci and rewrites the path
+  # to Floci's path-style layout. The Helm chart never knows it's running locally.
+  config: |
+    mirrors:
+      "000000000000.dkr.ecr.us-east-1.amazonaws.com":
+        endpoint:
+          - http://floci:4566
+        rewrite:
+          "^(.*)$": "000000000000/us-east-1/$1"
+
+options:
+  k3s:
+    extraArgs:
+      - arg: --node-taint=node-role.kubernetes.io/control-plane=true:NoSchedule
+        nodeFilters: ["server:*"]
+      - arg: --node-taint=workload=batch:NoSchedule
+        nodeFilters: ["agent:2"]
+    nodeLabels:
+      - label: workload=general
+        nodeFilters: ["agent:0", "agent:1"]
+      - label: workload=batch
+        nodeFilters: ["agent:2"]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

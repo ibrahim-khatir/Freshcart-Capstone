@@ -1,0 +1,23 @@
+# Floci = our local "AWS account". Everything AWS-shaped (ECR, S3, IAM...) lives here.
+# The k3d cluster joins the same Docker network so its nodes can pull images from Floci's ECR.
+name: freshcart-local
+
+services:
+  floci:
+    image: floci/floci:latest   # TODO: pin an exact version once you have one that works for you
+    container_name: floci-1
+    ports:
+      - "4566:4566"
+    environment:
+      # Path-style image URIs (localhost:4566/<account>/<region>/<repo>) work with every
+      # Docker image store and are easy for the k3d registry mirror to rewrite.
+      FLOCI_SERVICES_ECR_URI_STYLE: path
+    volumes:
+      # Floci starts real containers (e.g. the ECR registry) through the host's Docker.
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - freshcart-net
+
+networks:
+  freshcart-net:
+    name: freshcart-net

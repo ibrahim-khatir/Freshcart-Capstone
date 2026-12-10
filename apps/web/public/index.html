@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FreshCart</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1d2b1f; }
+    h1 { color: #2e7d32; margin-bottom: 0; }
+    #info { color: #555; font-size: .9rem; margin-bottom: 1.5rem; }
+    li { margin: .4rem 0; }
+    button { background: #2e7d32; color: #fff; border: 0; padding: .3rem .8rem; border-radius: 4px; cursor: pointer; }
+    #orders li { color: #444; }
+  </style>
+</head>
+<body>
+  <h1>FreshCart</h1>
+  <div id="info">loading…</div>
+
+  <h2>Products</h2>
+  <ul id="products"></ul>
+
+  <h2>Recent orders</h2>
+  <ul id="orders"></ul>
+
+  <script>
+    async function getJSON(url, opts) {
+      const r = await fetch(url, opts);
+      if (!r.ok) throw new Error(url + " -> " + r.status);
+      return r.json();
+    }
+    async function loadInfo() {
+      try {
+        const i = await getJSON("/api/info");
+        document.getElementById("info").textContent =
+          `${i.welcome} — api ${i.version} served by pod ${i.pod} on ${i.node}`;
+      } catch (e) { document.getElementById("info").textContent = "API unavailable: " + e.message; }
+    }
+    async function loadProducts() {
+      const list = document.getElementById("products");
+      list.innerHTML = "";
+      for (const p of await getJSON("/api/products")) {
+        const li = document.createElement("li");
+        li.textContent = `${p.name} — $${(p.price_cents / 100).toFixed(2)} `;
+        const b = document.createElement("button");
+        b.textContent = "Order";
+        b.onclick = async () => {
+          await getJSON("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ product_id: p.id, quantity: 1 }) });
+          loadOrders(); loadInfo();
+        };
+        li.appendChild(b);
+        list.appendChild(li);
+      }
+    }
+    async function loadOrders() {
+      const list = document.getElementById("orders");
+      list.innerHTML = "";
+      for (const o of await getJSON("/api/orders")) {
+        const li = document.createElement("li");
+        li.textContent = `#${o.id} ${o.quantity} × ${o.product} at ${new Date(o.created_at).toLocaleString()}`;
+        list.appendChild(li);
+      }
+    }
+    loadInfo(); loadProducts().catch(console.error); loadOrders().catch(console.error);
+  </script>
+</body>
+</html>

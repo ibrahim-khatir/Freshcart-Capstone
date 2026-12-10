@@ -1,0 +1,115 @@
+{{- $name := printf "%s-db" (include "freshcart.fullname" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "db") | nindent 4 }}
+automountServiceAccountToken: false
+---
+# Headless Service (clusterIP: None): DNS returns the pod IP directly and gives each
+# StatefulSet pod a stable name: freshcart-db-0.freshcart-db.<namespace>.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "db") | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "freshcart.selectorLabels" (dict "ctx" $ "component" "db") | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "db" "version" .Values.db.image.tag) | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "freshcart.selectorLabels" (dict "ctx" $ "component" "db") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "freshcart.labels" (dict "ctx" $ "component" "db" "version" .Values.db.image.tag) | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "freshcart.podSecurityContext" . | nindent 8 }}
+        runAsUser: {{ .Values.db.runAsUser }}
+        runAsGroup: {{ .Values.db.runAsUser }}
+        fsGroup: {{ .Values.db.runAsUser }}
+      affinity:
+        {{- include "freshcart.generalNodeAffinity" . | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: postgres
+          image: {{ include "freshcart.image" (dict "ctx" $ "image" .Values.db.image) }}
+          imagePullPolicy: {{ .Values.db.image.pullPolicy }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.db.existingSecret }}
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.db.existingSecret }}
+                  key: password
+            - name: POSTGRES_DB
+              value: {{ .Values.db.database | quote }}
+            # Subdirectory, because a fresh volume may contain lost+found.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.db.resources | nindent 12 }}
+          securityContext:
+            {{- include "freshcart.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run            # unix socket + lock file
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "freshcart.selectorLabels" (dict "ctx" $ "component" "db") | nindent 10 }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.global.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.db.storage }}

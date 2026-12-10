@@ -1,0 +1,13 @@
+FreshCart {{ .Values.api.image.tag | default .Chart.AppVersion }} is deployed to namespace {{ .Release.Namespace }}.
+
+Open the shop:
+  {{- if .Values.ingress.host }}
+  http://{{ .Values.ingress.host }}/
+  {{- else }}
+  http://localhost:8080/          (local k3d)
+  {{- end }}
+
+Useful commands:
+  kubectl get pods -n {{ .Release.Namespace }} -o wide
+  kubectl get hpa,pdb -n {{ .Release.Namespace }}
+  helm history {{ .Release.Name }} -n {{ .Release.Namespace }}

@@ -1,0 +1,50 @@
+# Identity for a future CI/CD pipeline: can deploy FreshCart in its namespace, nothing else.
+# Get a short-lived token:  kubectl create token freshcart-deployer -n freshcart --duration=1h
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: freshcart-deployer
+  namespace: freshcart
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: freshcart-deployer
+  namespace: freshcart
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "secrets", "serviceaccounts", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: freshcart-deployer
+  namespace: freshcart
+subjects:
+  - kind: ServiceAccount
+    name: freshcart-deployer
+    namespace: freshcart
+roleRef:
+  kind: Role
+  name: freshcart-deployer
+  apiGroup: rbac.authorization.k8s.io

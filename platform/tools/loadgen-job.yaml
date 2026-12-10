@@ -1,0 +1,49 @@
+# Not part of the kustomization: run it on demand to drive the HPA.
+#   kubectl create -f platform/tools/loadgen-job.yaml
+#   kubectl get hpa -n freshcart -w
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: loadgen-
+  namespace: platform
+  labels:
+    app.kubernetes.io/name: loadgen
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: loadgen
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: loadgen
+          image: busybox:1.37
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              URL=http://freshcart-api.freshcart.svc.cluster.local/api/products
+              END=$(( $(date +%s) + ${DURATION_SECONDS} ))
+              for w in $(seq 1 ${WORKERS}); do
+                ( while [ $(date +%s) -lt $END ]; do wget -q -O /dev/null "$URL"; done ) &
+              done
+              wait
+              echo "load finished"
+          env:
+            - { name: WORKERS, value: "20" }
+            - { name: DURATION_SECONDS, value: "300" }
+          resources:
+            requests: { cpu: 100m, memory: 32Mi }
+            limits: { cpu: 500m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

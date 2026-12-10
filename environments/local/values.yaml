@@ -1,0 +1,19 @@
+# Local (k3d + Floci) overrides. Only what DIFFERS from charts/freshcart/values.yaml.
+global:
+  storageClassName: local-path      # k3s's built-in provisioner (node-local disk)
+
+api:
+  config:
+    logLevel: debug
+    welcomeMessage: "Welcome to FreshCart (local)!"
+  features:
+    expressDelivery: true
+
+jobs:
+  report:
+    schedule: "*/5 * * * *"         # frequent, so you can watch it work
+  backup:
+    schedule: "*/10 * * * *"
+
+ingress:
+  className: traefik

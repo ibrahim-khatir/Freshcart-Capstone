@@ -1,0 +1,11 @@
+# Cluster-wide things owned by the platform team, applied with: kubectl apply -k platform/
+# These exist BEFORE any application is installed (namespaces, access, node agents).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - rbac/developer.yaml
+  - rbac/auditor.yaml
+  - rbac/deployer.yaml
+  - node-agent/daemonset.yaml
+  - network-policies/platform.yaml

@@ -1,0 +1,49 @@
+# Helm hook: runs AFTER install/upgrade resources are created (the DB must exist first).
+# before-hook-creation deletes the previous run's Job so the name can be reused;
+# hook-succeeded cleans up on success, so a FAILED Job stays around for you to debug.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "freshcart.fullname" . }}-migrate
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.jobs.migrate.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.jobs.migrate.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "freshcart.selectorLabels" (dict "ctx" $ "component" "migrate") | nindent 8 }}
+        freshcart.io/db-access: "true"
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "freshcart.fullname" . }}-jobs
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "freshcart.podSecurityContext" . | nindent 8 }}
+        runAsUser: {{ .Values.db.runAsUser }}
+        runAsGroup: {{ .Values.db.runAsUser }}
+      {{- include "freshcart.batchScheduling" . | nindent 6 }}
+      initContainers:
+        {{- include "freshcart.waitForDb" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "freshcart.image" (dict "ctx" $ "image" .Values.db.image) }}
+          command: ["psql", "-v", "ON_ERROR_STOP=1", "--no-psqlrc", "-f", "/scripts/schema.sql"]
+          env:
+            {{- include "freshcart.pgEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.jobs.resources | nindent 12 }}
+          securityContext:
+            {{- include "freshcart.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "freshcart.fullname" . }}-jobs-scripts

@@ -1,0 +1,125 @@
+{{- if .Values.jobs.report.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "freshcart.fullname" . }}-report
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "report") | nindent 4 }}
+spec:
+  schedule: {{ .Values.jobs.report.schedule | quote }}
+  concurrencyPolicy: Forbid          # never two reports at once
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3          # failed runs stay visible in `kubectl get jobs`
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            {{- include "freshcart.selectorLabels" (dict "ctx" $ "component" "report") | nindent 12 }}
+            freshcart.io/db-access: "true"
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "freshcart.fullname" . }}-jobs
+          automountServiceAccountToken: false
+          securityContext:
+            {{- include "freshcart.podSecurityContext" . | nindent 12 }}
+            runAsUser: {{ .Values.db.runAsUser }}
+            runAsGroup: {{ .Values.db.runAsUser }}
+          {{- include "freshcart.batchScheduling" . | nindent 10 }}
+          # Waits until the DB accepts connections: a new pod's network-policy rules take a moment to apply.
+          initContainers:
+            {{- include "freshcart.waitForDb" . | nindent 12 }}
+          containers:
+            - name: report
+              image: {{ include "freshcart.image" (dict "ctx" $ "image" .Values.db.image) }}
+              command: ["/bin/sh", "/scripts/report.sh"]
+              env:
+                {{- include "freshcart.pgEnv" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.jobs.resources | nindent 16 }}
+              securityContext:
+                {{- include "freshcart.containerSecurityContext" . | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ include "freshcart.fullname" . }}-jobs-scripts
+{{- end }}
+{{- if .Values.jobs.backup.enabled }}
+---
+# WaitForFirstConsumer: the volume is created on the node where the first backup pod lands
+# (the batch node). A node-local volume then pins all future backups to that node.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "freshcart.fullname" . }}-backups
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "backup") | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.global.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.jobs.backup.storage }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "freshcart.fullname" . }}-backup
+  labels:
+    {{- include "freshcart.labels" (dict "ctx" $ "component" "backup") | nindent 4 }}
+spec:
+  schedule: {{ .Values.jobs.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            {{- include "freshcart.selectorLabels" (dict "ctx" $ "component" "backup") | nindent 12 }}
+            freshcart.io/db-access: "true"
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "freshcart.fullname" . }}-jobs
+          automountServiceAccountToken: false
+          securityContext:
+            {{- include "freshcart.podSecurityContext" . | nindent 12 }}
+            runAsUser: {{ .Values.db.runAsUser }}
+            runAsGroup: {{ .Values.db.runAsUser }}
+            fsGroup: {{ .Values.db.runAsUser }}
+          {{- include "freshcart.batchScheduling" . | nindent 10 }}
+          initContainers:
+            {{- include "freshcart.waitForDb" . | nindent 12 }}
+          containers:
+            - name: backup
+              image: {{ include "freshcart.image" (dict "ctx" $ "image" .Values.db.image) }}
+              command: ["/bin/sh", "/scripts/backup.sh"]
+              env:
+                {{- include "freshcart.pgEnv" . | nindent 16 }}
+                - name: KEEP
+                  value: {{ .Values.jobs.backup.keep | quote }}
+              resources:
+                {{- toYaml .Values.jobs.resources | nindent 16 }}
+              securityContext:
+                {{- include "freshcart.containerSecurityContext" . | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ include "freshcart.fullname" . }}-jobs-scripts
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ include "freshcart.fullname" . }}-backups
+{{- end }}
