@@ -46,6 +46,8 @@ cluster: ## Create the k3d cluster (1 control plane + 3 workers)
 
 images: image-api image-web ## Build and push both images to Floci ECR
 
+up: floci infra cluster images import platform secret app smoke ## Build everything from zero
+
 image-api:
 	docker build -t $(PUSH_REGISTRY)/freshcart/api:$(API_VERSION) \
 	  --build-arg APP_VERSION=$(API_VERSION) --build-arg BREAK_READINESS=$(BROKEN) apps/api

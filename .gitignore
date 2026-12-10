@@ -12,3 +12,35 @@ crash.*.log
 # Exclude all .tfvars files, which are likely to contain sensitive data
 *.tfvars
 *.tfvars.json
+
+# Secrets and credentials
+.env
+*.env
+*.pem
+*.key
+kubeconfig*
+*.kubeconfig
+
+# Python / editors / OS
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+.DS_Store
+
+# Secrets and credentials
+.env
+*.env
+*.pem
+*.key
+kubeconfig*
+*.kubeconfig
+
+# Python / editors / OS
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+.DS_Store
